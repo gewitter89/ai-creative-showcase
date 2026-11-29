@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OCRia-nano-1 — Локальный CPU-парсер документов | NAUM AI Studio</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a2f;
+      --border: #24314f;
+      --text: #e8eefc;
+      --muted: #93a4c8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.82rem;
+      background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.14); color: var(--accent-2); border-color: rgba(34, 197, 94, 0.35); }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 22px 14px;
+      text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 14px;
+    }
+    .dropzone.drag { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+    select, input[type="number"] {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      background: #0d1426; color: var(--text); border: 1px solid var(--border);
+    }
+    .row-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.9rem; }
+    .btn-row { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    button {
+      border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .btn-primary { background: var(--accent); color: #051320; }
+    .btn-secondary { background: #1e2942; color: var(--text); border: 1px solid var(--border); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .kpi { background: #0d1426; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .kpi .label { font-size: 0.75rem; color: var(--muted); }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; }
+    .tab { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 6px 12px; border-radius: 8px; }
+    .tab.active { background: #1b2744; color: var(--text); border-color: var(--border); }
+    pre {
+      background: #080d1a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; overflow: auto; max-height: 460px; font-size: 0.88rem; white-space: pre-wrap;
+    }
+    table.parsed { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 0.9rem; }
+    table.parsed th, table.parsed td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+    table.parsed th { background: #18233d; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.78rem; background: #1b2744; margin: 2px 4px 2px 0; }
+    .status { font-size: 0.88rem; color: var(--muted); margin-top: 10px; min-height: 1.3em; }
+    .status.err { color: var(--danger); }
+    .notice {
+      margin-top: 18px; padding: 12px 14px; border-radius: 10px; font-size: 0.82rem; color: var(--muted);
+      background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>OCRia-nano-1 · CPU Парсер документов</h1>
+        <div style="color: var(--muted); font-size: 0.9rem;">
+          8.1M параметров (ONNX) через LiteParse · PDF, сканы, таблицы и разметка на обычном CPU (0₴)
+        </div>
+      </div>
+      <div id="runtimeBadge" class="badge">Проверка рантайма...</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div id="dropzone" class="dropzone">
+          <input id="fileInput" type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.docx,.xlsx,.pptx,.txt,.md" />
+          <div style="font-weight: 600;">Перетащите файл сюда</div>
+          <div id="fileLabel" style="font-size: 0.83rem; color: var(--muted); margin-top: 6px;">
+            или нажмите для выбора (PDF, PNG, JPG, DOCX, XLSX · до 20 МБ)
+          </div>
+        </div>
+
+        <label for="backend">OCR движок</label>
+        <select id="backend">
+          <option value="ocria-nano" selected>OCRia-nano-1 (ONNX CPU + LayoutNet)</option>
+          <option value="tesseract">Tesseract (для сравнения)</option>
+        </select>
+
+        <label for="dpi">DPI рендера (72–600)</label>
+        <input id="dpi" type="number" min="72" max="600" value="200" />
+
+        <label class="row-check">
+          <input id="keepHf" type="checkbox" checked />
+          <span>Сохранять шапки и колонтитулы</span>
+        </label>
+
+        <div class="btn-row">
+          <button id="parseBtn" class="btn-primary" disabled>Распознать документ</button>
+          <button id="sampleBtn" class="btn-secondary">Тестовый счёт с таблицей (1 клик)</button>
+        </div>
+
+        <div id="statusMsg" class="status"></div>
+
+        <div class="notice">
+          <strong>Лицензия ocria-nano-1-license:</strong> модель бесплатна для внутренних и коммерческих задач при выручке и инвестициях до $2M; запрещено встраивать как конкурирующий публичный OCR-сервис.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="kpis">
+          <div class="kpi"><div class="label">Время</div><div class="val" id="kpiTime">—</div></div>
+          <div class="kpi"><div class="label">Скорость</div><div class="val" id="kpiSpeed">—</div></div>
+          <div class="kpi"><div class="label">Таблиц</div><div class="val" id="kpiTables">—</div></div>
+          <div class="kpi"><div class="label">Уверенность OCR</div><div class="val" id="kpiConf">—</div></div>
+          <div class="kpi"><div class="label">Бэкенд</div><div class="val" id="kpiBackend">—</div></div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="markdown">Markdown</button>
+          <button class="tab" data-tab="tables">Таблицы (CSV)</button>
+          <button class="tab" data-tab="blocks">Блоки и поля</button>
+          <button class="tab" data-tab="json">JSON</button>
+        </div>
+
+        <div id="artifactsBar" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
+        <div id="tabContent"><pre>Загрузите документ или нажмите «Тестовый счёт с таблицей (1 клик)».</pre></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let selectedFile = null;
+    let lastResult = null;
+    let activeTab = 'markdown';
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        const rt = data.runtime || {};
+        const b = $('runtimeBadge');
+        if (rt.liteparse_installed && rt.ocria_nano_installed) {
+          b.className = 'badge ok';
+          b.textContent = `LiteParse ${rt.liteparse_version || ''} + OCRia-nano ${rt.ocria_nano_version || ''} (${rt.ocria_nano_size_mb || '?'} MB)`;
+        } else {
+          b.textContent = 'LiteParse / модель требуют установки';
+        }
+      } catch (e) {
+        $('runtimeBadge').textContent = 'Нет связи с локальным API';
+      }
+    }
+
+    function setFile(file) {
+      selectedFile = file;
+      $('fileLabel').textContent = file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : 'или нажмите для выбора';
+      $('parseBtn').disabled = !file;
+    }
+
+    $('dropzone').addEventListener('click', () => $('fileInput').click());
+    $('fileInput').addEventListener('change', (e) => setFile(e.target.files[0] || null));
+    $('dropzone').addEventListener('dragover', (e) => { e.preventDefault(); $('dropzone').classList.add('drag'); });
+    $('dropzone').addEventListener('dragleave', () => $('dropzone').classList.remove('drag'));
+    $('dropzone').addEventListener('drop', (e) => {
+      e.preventDefault();
+      $('dropzone').classList.remove('drag');
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTab = btn.dataset.tab;
+        renderTab();
+      });
+    });
+
+    function renderResult(data) {
+      lastResult = data;
+      $('kpiTime').textContent = `${data.elapsed_ms} ms`;
+      $('kpiSpeed').textContent = `${data.pages_per_sec} p/s`;
+      $('kpiTables').textContent = String(data.table_count);
+      $('kpiConf').textContent = data.avg_confidence != null ? `${(data.avg_confidence * 100).toFixed(1)}%` : '—';
+      $('kpiBackend').textContent = data.backend;
+
+      const art = data.artifacts || {};
+      const links = [];
+      if (art.markdown_file) links.push(`<a href="/exports/${encodeURIComponent(art.markdown_file)}" download>Markdown (.md)</a>`);
+      if (art.json_file) links.push(`<a href="/exports/${encodeURIComponent(art.json_file)}" download>JSON (.json)</a>`);
+      (art.csv_files || []).forEach((f, i) => links.push(`<a href="/exports/${encodeURIComponent(f)}" download>Таблица ${i + 1} (.csv)</a>`));
+      $('artifactsBar').innerHTML = links.length ? `Экспорт: ${links.join(' · ')}` : '';
+      renderTab();
+    }
+
+    function renderTab() {
+      const box = $('tabContent');
+      if (!lastResult) return;
+      if (activeTab === 'markdown') {
+        box.innerHTML = `<pre>${escapeHtml(lastResult.markdown || '(пусто)')}</pre>`;
+      } else if (activeTab === 'tables') {
+        const tables = [];
+        (lastResult.pages || []).forEach((p) => (p.tables || []).forEach((t) => tables.push(t)));
+        if (!tables.length) {
+          box.innerHTML = '<pre>Таблицы в документе не найдены.</pre>';
+          return;
+        }
+        box.innerHTML = tables.map((t, idx) => {
+          const rowsHtml = t.rows.map((r, rIdx) => {
+            const tag = rIdx === 0 ? 'th' : 'td';
+            return `<tr>${r.map((c) => `<${tag}>${escapeHtml(c)}</${tag}>`).join('')}</tr>`;
+          }).join('');
+          return `<div style="margin-bottom:14px;"><strong>Таблица #${idx + 1} (стр. ${t.page_num})</strong><table class="parsed">${rowsHtml}</table><pre>${escapeHtml(t.csv_text)}</pre></div>`;
+        }).join('');
+      } else if (activeTab === 'blocks') {
+        const fields = lastResult.extracted_fields || {};
+        const fieldsHtml = Object.entries(fields).map(([k, vals]) =>
+          `<div><span class="pill">${escapeHtml(k)}</span> ${(vals || []).map((v) => `<code>${escapeHtml(v)}</code>`).join(', ') || '—'}</div>`
+        ).join('');
+        const counts = Object.entries(lastResult.block_counts || {}).map(([k, v]) => `<span class="pill">${escapeHtml(k)}: ${v}</span>`).join('');
+        const lines = [];
+        (lastResult.pages || []).forEach((p) => (p.text_items || []).forEach((item) => {
+          const conf = item.confidence != null ? `${(item.confidence * 100).toFixed(0)}%` : 'PDF';
+          lines.push(`[${conf}] ${item.text}`);
+        }));
+        box.innerHTML = `<div style="margin-bottom:10px;"><strong>Ключевые поля:</strong>${fieldsHtml}</div><div style="margin-bottom:10px;"><strong>Блоки:</strong> ${counts || '—'}</div><pre>${escapeHtml(lines.join('\n') || '(нет строк)')}</pre>`;
+      } else {
+        box.innerHTML = `<pre>${escapeHtml(JSON.stringify(lastResult, null, 2))}</pre>`;
+      }
+    }
+
+    function setBusy(busy, msg = '', isErr = false) {
+      $('parseBtn').disabled = busy || !selectedFile;
+      $('sampleBtn').disabled = busy;
+      $('statusMsg').className = isErr ? 'status err' : 'status';
+      $('statusMsg').textContent = msg;
+    }
+
+    $('sampleBtn').addEventListener('click', async () => {
+      setBusy(true, 'Генерирую тестовый счёт и запускаю OCRia-nano-1 на CPU...');
+      try {
+        const res = await fetch('/api/sample', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            backend: $('backend').value,
+            dpi: Number($('dpi').value || 200),
+            keep_headers_footers: $('keepHf').checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Ошибка парсинга');
+        renderResult(data);
+        setBusy(false, `Готово за ${data.elapsed_ms} мс.`);
+      } catch (e) {
+        setBusy(false, e.message, true);
+      }
+    });
+
+    $('parseBtn').addEventListener('click', async () => {
+      if (!selectedFile) return;
+      setBusy(true, `Обрабатываю ${selectedFile.name}...`);
+      try {
+        const buf = await selectedFile.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const res = await fetch('/api/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            content_base64: btoa(bin),
+            backend: $('backend').value,
+            dpi: Number($('dpi').value || 200),
+            keep_headers_footers: $('keepHf').checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Ошибка парсинга');
+        renderResult(data);
+        setBusy(false, `Готово за ${data.elapsed_ms} мс.`);
+      } catch (e) {
+        setBusy(false, e.message, true);
+      }
+    });
+
+    loadHealth();
+  </script>
+</body>
+</html>
