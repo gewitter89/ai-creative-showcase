@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Eraser — Удаление данных у дата-брокеров</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #1a2130;
+      --border: #283246;
+      --text: #e6edf7;
+      --muted: #93a1b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+      background: linear-gradient(135deg, #111927, #172033);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.92rem; margin: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .stat .val { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+    .stat .lbl { font-size: 0.82rem; color: var(--muted); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab.active { background: var(--accent); color: #05111a; border-color: var(--accent); }
+    .panel { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font: inherit;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .btn.primary { background: var(--accent); color: #04131c; border-color: var(--accent); }
+    .btn.ok { background: var(--ok); color: #04180a; border-color: var(--ok); }
+    .btn.warn { background: var(--warn); color: #1a1002; border-color: var(--warn); }
+    .btn.small { padding: 5px 10px; font-size: 0.82rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 12px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 1rem; }
+    pre {
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      font-size: 0.83rem;
+      max-height: 240px;
+      overflow: auto;
+    }
+    .notice {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #102032;
+      border: 1px solid #21496b;
+      color: #b7dcff;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      padding: 10px 16px;
+      border-radius: 10px;
+      display: none;
+      max-width: 380px;
+      z-index: 99;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Privacy Eraser MVP</h1>
+      <p class="sub">Локальный генератор юридических запросов на удаление данных у 890+ уникальных дата-брокеров и платформ (1642 записей реестров CA/OR/TX)</p>
+      <div class="badges">
+        <span class="badge">Лицензия: MIT + публичные реестры</span>
+        <span class="badge">Бюджет: 0 грн (локально)</span>
+        <span class="badge">Без паспорта и авто-отправки</span>
+      </div>
+    </div>
+    <div class="row" style="margin:0">
+      <button class="btn primary" id="btn-demo">1-клик демо (.invalid)</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="val" id="st-brokers">0</div><div class="lbl">Брокеров и платформ</div></div>
+    <div class="stat"><div class="val" id="st-email">0</div><div class="lbl">С прямым Email</div></div>
+    <div class="stat"><div class="val" id="st-reqs">0</div><div class="lbl">Всего заявок</div></div>
+    <div class="stat"><div class="val" id="st-overdue">0</div><div class="lbl">Просрочено по закону</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="profile">1. Профиль и закон</button>
+    <button class="tab" data-tab="brokers">2. Реестр брокеров</button>
+    <button class="tab" data-tab="outbox">3. Письма и формы</button>
+    <button class="tab" data-tab="defense">4. Ответы и жалобы</button>
+  </div>
+
+  <section class="panel active" id="tab-profile">
+    <div class="notice">
+      Брокеру передаётся только имя, email и город. Домашний адрес, дата рождения и фото паспорта не собираются и не отправляются. Данные хранятся локально (права 0600).
+    </div>
+    <div class="grid">
+      <div><label>Имя и фамилия (латиницей для зарубежных брокеров)</label><input id="p-name" placeholder="Alex Mercer" /></div>
+      <div><label>Email для переписки с брокерами</label><input id="p-email" placeholder="alex@example.invalid" /></div>
+      <div><label>Второй Email (опционально)</label><input id="p-email2" placeholder="" /></div>
+      <div><label>Юрисдикция (какой закон цитировать)</label><select id="p-place"></select></div>
+      <div><label>Город</label><input id="p-city" placeholder="Kyiv / San Francisco" /></div>
+      <div><label>Регион / штат</label><input id="p-region" placeholder="CA" /></div>
+      <div><label>Страна</label><input id="p-country" placeholder="Ukraine / USA" /></div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-save-profile">Сохранить профиль</button>
+    </div>
+    <div id="tips-box" class="card" style="display:none"></div>
+  </section>
+
+  <section class="panel" id="tab-brokers">
+    <div class="grid">
+      <div><label>Поиск по названию или email</label><input id="b-query" placeholder="people, marketing, google..." /></div>
+      <div>
+        <label>Тип</label>
+        <select id="b-kind">
+          <option value="all">Все (брокеры + платформы)</option>
+          <option value="broker">Только дата-брокеры</option>
+          <option value="platform">Только платформы (Google/Meta/...)</option>
+        </select>
+      </div>
+      <div>
+        <label>Канал</label>
+        <select id="b-channel">
+          <option value="all">Любой канал</option>
+          <option value="email">Есть Privacy Email</option>
+          <option value="form">Только веб-форма</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-search-brokers">Найти</button>
+      <button class="btn" id="btn-skip-match">Пропустить найденных по фильтру</button>
+    </div>
+    <div class="card">
+      <h3>Добавить брокера вручную</h3>
+      <div class="grid">
+        <div><label>Название</label><input id="add-name" placeholder="Example Data LLC" /></div>
+        <div><label>Privacy Email</label><input id="add-email" placeholder="privacy@example.com" /></div>
+        <div><label>Сайт / форма</label><input id="add-url" placeholder="https://example.com/privacy" /></div>
+      </div>
+      <div class="row"><button class="btn" id="btn-add-broker">Добавить</button></div>
+    </div>
+    <div id="brokers-list"></div>
+  </section>
+
+  <section class="panel" id="tab-outbox">
+    <div class="grid">
+      <div><label>Сколько писем/форм подготовить</label><input id="o-limit" type="number" value="5" min="1" max="50" /></div>
+      <div><label>Фильтр по названию (пусто = все брокеры)</label><input id="o-match" placeholder="" /></div>
+      <div>
+        <label>Режим для платформ (если указана платформа)</label>
+        <select id="o-pmode">
+          <option value="keep_account">Сохранить аккаунт (удалить сторонний трекинг)</option>
+          <option value="delete_all">Удалить аккаунт полностью</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-gen-letters">Подготовить Email-письма</button>
+      <button class="btn" id="btn-gen-forms">Подготовить веб-формы</button>
+      <button class="btn ok" id="btn-mark-all">Отметить всё как отправленное</button>
+    </div>
+    <div id="outbox-list"></div>
+  </section>
+
+  <section class="panel" id="tab-defense">
+    <div class="grid">
+      <div><label>Код заявки (req-...; можно оставить пустым, если он есть в тексте)</label><input id="r-ref" placeholder="req-1a2b3c4d" /></div>
+    </div>
+    <div style="margin-top:10px">
+      <label>Текст ответа брокера</label>
+      <textarea id="r-text" placeholder="Вставьте сюда ответ брокера, например: Please send a copy of your government-issued photo ID..."></textarea>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-analyze-reply">Разобрать ответ и подготовить реакцию</button>
+      <button class="btn warn" id="btn-chase">Проверить просрочки и жалобы регулятору</button>
+    </div>
+    <div id="reply-result"></div>
+
+    <div class="card">
+      <h3>Обучить классификатор новой фразе (без цифр и адресов)</h3>
+      <div class="grid">
+        <div>
+          <label>Смысл фразы</label>
+          <select id="t-kind">
+            <option value="done">done — удалили</option>
+            <option value="no_record">no_record — данных нет</option>
+            <option value="wants_id">wants_id — требуют паспорт/ID</option>
+            <option value="use_form">use_form — отправляют в форму</option>
+            <option value="wants_details">wants_details — просят доп. данные</option>
+            <option value="refused">refused — отказ</option>
+            <option value="received">received — автоответ получен</option>
+          </select>
+        </div>
+        <div><label>2–12 простых слов из письма</label><input id="t-phrase" placeholder="your profile has been purged" /></div>
+      </div>
+      <div class="row"><button class="btn" id="btn-teach">Сохранить правило</button></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function showToast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 3500);
+}
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Ошибка запроса");
+  return data;
+}
+function el(tag, attrs = {}, text = "") {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else node.setAttribute(k, v);
+  }
+  if (text) node.textContent = text;
+  return node;
+}
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab, .panel").forEach((n) => n.classList.remove("active"));
+    btn.classList.add("active");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+async function refreshStatus() {
+  const st = await api("/api/status");
+  $("st-brokers").textContent = st.brokers_known;
+  $("st-email").textContent = st.brokers_with_email;
+  $("st-reqs").textContent = st.requests_total;
+  $("st-overdue").textContent = st.overdue;
+  if (st.profile) {
+    $("p-name").value = st.profile.name || "";
+    $("p-email").value = st.profile.email || "";
+    $("p-email2").value = st.profile.email2 || "";
+    $("p-city").value = st.profile.city || "";
+    $("p-region").value = st.profile.region || "";
+    $("p-country").value = st.profile.country || "";
+    $("p-place").value = st.profile.place || "california";
+  }
+  const tipsBox = $("tips-box");
+  tipsBox.replaceChildren();
+  if (st.regional_tips && st.regional_tips.length) {
+    tipsBox.style.display = "block";
+    tipsBox.appendChild(el("h3", {}, "Бесплатные официальные меры для вашей юрисдикции"));
+    st.regional_tips.forEach((tip) => tipsBox.appendChild(el("p", { style: "margin:6px 0;font-size:.88rem;color:#b7dcff" }, "• " + tip)));
+  } else {
+    tipsBox.style.display = "none";
+  }
+}
+
+async function refreshOutbox() {
+  const data = await api("/api/requests");
+  const list = $("outbox-list");
+  list.replaceChildren();
+  if (!data.requests.length) {
+    list.appendChild(el("p", { style: "color:#93a1b8;margin-top:12px" }, "Заявок пока нет. Нажмите «1-клик демо» или подготовьте письма."));
+    return;
+  }
+  data.requests.forEach((r) => {
+    const c = el("div", { class: "card" });
+    c.appendChild(el("h3", {}, `${r.broker_name} (${r.ref}) — статус: ${r.state}`));
+    const meta = el("p", { style: "margin:4px 0;font-size:.85rem;color:#93a1b8" }, r.to ? `Кому: ${r.to}` : `Форма: ${r.form_url}`);
+    c.appendChild(meta);
+    const actions = el("div", { class: "row" });
+    if (r.mailto) actions.appendChild(el("a", { class: "btn small primary", href: r.mailto }, "Открыть в почте"));
+    if (r.gmail_url) actions.appendChild(el("a", { class: "btn small", href: r.gmail_url, target: "_blank", rel: "noopener noreferrer" }, "Gmail"));
+    if (r.draft) actions.appendChild(el("a", { class: "btn small", href: "/exports/" + encodeURIComponent(r.draft) }, "Скачать .eml"));
+    if (r.form_url && r.state === "form") {
+      actions.appendChild(el("a", { class: "btn small primary", href: r.form_url, target: "_blank", rel: "noopener noreferrer" }, "Открыть форму"));
+      const noidBtn = el("button", { class: "btn small warn" }, "Форма просит паспорт (No-ID)");
+      noidBtn.onclick = async () => {
+        try {
+          const res = await api("/api/noid", { method: "POST", body: JSON.stringify({ ref: r.ref }) });
+          showToast(res.meaning_ru || res.meaning);
+          await refreshStatus();
+          await refreshOutbox();
+        } catch (e) { showToast(e.message); }
+      };
+      actions.appendChild(noidBtn);
+    }
+    const copyBtn = el("button", { class: "btn small" }, "Копировать текст");
+    copyBtn.onclick = async () => {
+      await navigator.clipboard.writeText(r.body || "");
+      showToast("Текст скопирован");
+    };
+    actions.appendChild(copyBtn);
+    c.appendChild(actions);
+    c.appendChild(el("pre", {}, r.body || ""));
+    list.appendChild(c);
+  });
+}
+
+async function loadBrokers() {
+  const q = encodeURIComponent($("b-query").value.trim());
+  const kind = encodeURIComponent($("b-kind").value);
+  const channel = encodeURIComponent($("b-channel").value);
+  const data = await api(`/api/brokers?q=${q}&kind=${kind}&channel=${channel}&limit=40`);
+  const box = $("brokers-list");
+  box.replaceChildren();
+  data.brokers.forEach((b) => {
+    const c = el("div", { class: "card" });
+    c.appendChild(el("h3", {}, `${b.name} [${b.kind}] ${b.skipped ? "— ПРОПУЩЕН" : ""}`));
+    c.appendChild(el("p", { style: "margin:4px 0;font-size:.85rem;color:#93a1b8" }, `Email: ${b.email || "нет"} | Сайт/форма: ${b.form_url || "нет"} | Источник: ${b.source}`));
+    box.appendChild(c);
+  });
+}
+
+$("btn-save-profile").onclick = async () => {
+  try {
+    await api("/api/profile", {
+      method: "POST",
+      body: JSON.stringify({
+        name: $("p-name").value,
+        email: $("p-email").value,
+        email2: $("p-email2").value,
+        place: $("p-place").value,
+        city: $("p-city").value,
+        region: $("p-region").value,
+        country: $("p-country").value,
+      }),
+    });
+    showToast("Профиль сохранён локально (0600)");
+    await refreshStatus();
+  } catch (e) { showToast(e.message); }
+};
+
+$("btn-demo").onclick = async () => {
+  try {
+    const res = await api("/api/demo", { method: "POST", body: "{}" });
+    showToast(`Демо готово: ${res.letters_created} писем, ${res.forms_created} формы`);
+    await refreshStatus();
+    await refreshOutbox();
+    await loadBrokers();
+  } catch (e) { showToast(e.message); }
+};
+
+$("btn-search-brokers").onclick = loadBrokers;
+$("btn-skip-match").onclick = async () => {
+  try {
+    const res = await api("/api/brokers/skip", { method: "POST", body: JSON.stringify({ match: $("b-query").value }) });
+    showToast(`Пропущено: ${res.matched}`);
+    await loadBrokers();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-add-broker").onclick = async () => {
+  try {
+    await api("/api/brokers/add", { method: "POST", body: JSON.stringify({ name: $("add-name").value, email: $("add-email").value, rights_url: $("add-url").value }) });
+    showToast("Брокер добавлен");
+    await refreshStatus();
+    await loadBrokers();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-gen-letters").onclick = async () => {
+  try {
+    const res = await api("/api/letters", { method: "POST", body: JSON.stringify({ limit: Number($("o-limit").value), match: $("o-match").value, platform_mode: $("o-pmode").value }) });
+    showToast(`Создано писем: ${res.written}`);
+    await refreshStatus();
+    await refreshOutbox();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-gen-forms").onclick = async () => {
+  try {
+    const res = await api("/api/forms", { method: "POST", body: JSON.stringify({ limit: Number($("o-limit").value), match: $("o-match").value }) });
+    showToast(`Подготовлено форм: ${res.written}`);
+    await refreshStatus();
+    await refreshOutbox();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-mark-all").onclick = async () => {
+  try {
+    const res = await api("/api/mark-sent", { method: "POST", body: JSON.stringify({ refs: "all" }) });
+    showToast(`Отмечено отправленными: ${res.marked_sent.length}`);
+    await refreshStatus();
+    await refreshOutbox();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-analyze-reply").onclick = async () => {
+  try {
+    const res = await api("/api/reply", { method: "POST", body: JSON.stringify({ ref: $("r-ref").value, text: $("r-text").value }) });
+    const box = $("reply-result");
+    box.replaceChildren();
+    const c = el("div", { class: "card" });
+    c.appendChild(el("h3", {}, `Класс: ${res.kind} | Брокер: ${res.broker} (${res.ref})`));
+    c.appendChild(el("p", {}, res.meaning_ru || res.meaning));
+    if (res.answer) {
+      c.appendChild(el("h3", { style: "margin-top:10px" }, `Готовое ответное письмо (${res.answer.kind})`));
+      c.appendChild(el("pre", {}, res.answer.body));
+    }
+    box.appendChild(c);
+    await refreshStatus();
+    await refreshOutbox();
+  } catch (e) { showToast(e.message); }
+};
+$("btn-chase").onclick = async () => {
+  try {
+    const res = await api("/api/chase", { method: "POST", body: "{}" });
+    const box = $("reply-result");
+    box.replaceChildren();
+    const c = el("div", { class: "card" });
+    c.appendChild(el("h3", {}, `Напоминаний: ${res.reminders.length} | Жалоб регулятору: ${res.complaints.length}`));
+    res.complaints.forEach((cmp) => {
+      c.appendChild(el("p", {}, `${cmp.broker} (${cmp.ref}) -> ${cmp.regulator}: ${cmp.how}`));
+    });
+    box.appendChild(c);
+  } catch (e) { showToast(e.message); }
+};
+$("btn-teach").onclick = async () => {
+  try {
+    const res = await api("/api/teach", { method: "POST", body: JSON.stringify({ kind: $("t-kind").value, phrase: $("t-phrase").value }) });
+    showToast(`Правило сохранено (всего: ${res.rules_taught})`);
+  } catch (e) { showToast(e.message); }
+};
+
+(async function init() {
+  const j = await api("/api/jurisdictions");
+  const sel = $("p-place");
+  j.jurisdictions.forEach((item) => {
+    sel.appendChild(el("option", { value: item.place }, `${item.label} (${item.law_code.toUpperCase()}, ${item.deadline_days} дн.)`));
+  });
+  await refreshStatus();
+  await loadBrokers();
+  await refreshOutbox();
+})();
+</script>
+</body>
+</html>
