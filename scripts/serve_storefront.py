@@ -8,6 +8,8 @@ import http.server
 import os
 import re
 import socketserver
+import stat
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -21,32 +23,73 @@ PUBLIC_FILES = {
 ASSET_PREVIEW_RE = re.compile(r'^/assets/(newyear|photoshop|3d)/([a-z0-9][a-z0-9-]{2,40})/preview\.webp$')
 
 
-def resolve_public_target(repo_root: Path, request_target: str) -> tuple[Path, str] | None:
-    """Resolve an HTTP request path to an allowlisted public file, or return None."""
-    parsed = urlparse(request_target)
-    raw_path = unquote(parsed.path)
-    # Strip optional /studio prefix when behind reverse proxy without strip_prefix
+def public_spec(request_target: str) -> tuple[str, str, int] | None:
+    """Map only canonical public URL paths to bounded files."""
+    try:
+        if len(request_target) > 2048:
+            return None
+        parsed = urlparse(request_target)
+        if parsed.scheme or parsed.netloc:
+            return None
+        raw_path = unquote(parsed.path, errors='strict')
+    except (ValueError, UnicodeError):
+        return None
     if raw_path == '/studio':
         raw_path = '/'
     elif raw_path.startswith('/studio/'):
         raw_path = raw_path[len('/studio'):]
-
-    root = repo_root.resolve()
     if raw_path in PUBLIC_FILES:
         rel, ctype = PUBLIC_FILES[raw_path]
-        target = (root / rel).resolve()
-        if target.is_relative_to(root) and target.is_file():
-            return target, ctype
-        return None
-
+        return rel, ctype, 1024 * 1024
     m = ASSET_PREVIEW_RE.fullmatch(raw_path)
     if m:
         category, item_id = m.groups()
-        assets_root = (root / 'assets').resolve()
-        target = (assets_root / category / item_id / 'preview.webp').resolve()
-        if target.is_relative_to(assets_root) and target.is_file():
-            return target, 'image/webp'
+        return f'assets/{category}/{item_id}/preview.webp', 'image/webp', 4 * 1024 * 1024
     return None
+
+
+def read_public_target(repo_root: Path, request_target: str) -> tuple[bytes, str] | None:
+    """Read through anchored descriptors, without following links at any component.
+
+    The configured repository root and its ancestors must be operator-controlled.
+    This is not isolation against a malicious writer with the same service UID.
+    """
+    spec = public_spec(request_target)
+    if spec is None:
+        return None
+    rel, ctype, limit = spec
+    parts = Path(rel).parts
+    try:
+        with ExitStack() as stack:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            fd = os.open(repo_root, flags)
+            stack.callback(os.close, fd)
+            for part in parts[:-1]:
+                fd = os.open(part, flags, dir_fd=fd)
+                stack.callback(os.close, fd)
+            file_fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
+            with os.fdopen(file_fd, 'rb') as stream:
+                before = os.fstat(stream.fileno())
+                if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or not 0 < before.st_size <= limit:
+                    return None
+                data = stream.read(limit + 1)
+                after = os.fstat(stream.fileno())
+                identity = lambda st: (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_nlink)
+                if len(data) != before.st_size or identity(before) != identity(after):
+                    return None
+                if ctype == 'image/webp' and not (data[:4] == b'RIFF' and data[8:12] == b'WEBP'):
+                    return None
+                return data, ctype
+    except (OSError, ValueError):
+        return None
+
+
+def resolve_public_target(repo_root: Path, request_target: str) -> tuple[Path, str] | None:
+    """Compatibility lookup only; HTTP must consume read_public_target bytes."""
+    spec = public_spec(request_target)
+    if spec is None or read_public_target(repo_root, request_target) is None:
+        return None
+    return repo_root / spec[0], spec[1]
 
 
 class StorefrontHandler(http.server.BaseHTTPRequestHandler):
@@ -59,7 +102,7 @@ class StorefrontHandler(http.server.BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def _serve(self, head_only: bool = False) -> None:
-        resolved = resolve_public_target(self.repo_root, self.path)
+        resolved = read_public_target(self.repo_root, self.path)
         if resolved is None:
             body = b'Not Found\n'
             self.send_response(404)
@@ -71,8 +114,7 @@ class StorefrontHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(body)
             return
 
-        file_path, ctype = resolved
-        data = file_path.read_bytes()
+        data, ctype = resolved
         try:
             self.send_response(200)
             self.send_header('Content-Type', ctype)
